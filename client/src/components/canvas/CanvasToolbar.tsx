@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { useStore } from "../../store";
 import ExportDialog from "../export/ExportDialog";
+import { usePresentationSocket } from "../../hooks/usePresentationSocket";
 
 export default function CanvasToolbar() {
   const createElement = useStore((s) => s.createElement);
@@ -12,7 +13,11 @@ export default function CanvasToolbar() {
   const toggleGrid = useStore((s) => s.toggleGrid);
   const toggleChat = useStore((s) => s.toggleChat);
   const setShowSettings = useStore((s) => s.setShowSettings);
+  const activePresentation = useStore((s) => s.activePresentation);
+  const startPresenting = useStore((s) => s.startPresenting);
   const [showExport, setShowExport] = useState(false);
+  const waitingForSession = useRef(false);
+  const { createSession, sessionCode, isConnected } = usePresentationSocket();
 
   const addElement = (type: "text" | "image" | "shape" | "chart") => {
     const defaults: Record<string, Partial<Parameters<typeof createElement>[0]>> = {
@@ -46,6 +51,30 @@ export default function CanvasToolbar() {
   const handleDelete = () => {
     selectedElementIds.forEach((id) => deleteElement(id));
   };
+
+  const handlePresent = useCallback(() => {
+    if (!activePresentation || waitingForSession.current) return;
+    waitingForSession.current = true;
+    createSession(activePresentation.id);
+  }, [activePresentation, createSession]);
+
+  // When session is created, enter presenting mode and open audience view
+  useEffect(() => {
+    if (!sessionCode || !waitingForSession.current) return;
+    waitingForSession.current = false;
+    startPresenting(sessionCode);
+
+    // Open audience view
+    const electronAPI = (window as any).electronAPI;
+    if (electronAPI?.startPresentation) {
+      electronAPI.getDisplays().then((displays: any[]) => {
+        const external = displays.find((d: any) => !d.isPrimary) || displays[0];
+        electronAPI.startPresentation({ sessionCode, displayId: external.id });
+      });
+    } else {
+      window.open(`/present/viewer?code=${sessionCode}`, "_blank");
+    }
+  }, [sessionCode, startPresenting]);
 
   const btnClass =
     "px-3 py-1.5 text-xs font-medium rounded bg-white border border-gray-300 hover:bg-gray-50 transition-colors";
@@ -105,6 +134,13 @@ export default function CanvasToolbar() {
 
         <div className="flex-1" />
 
+        <button
+          className="px-3 py-1.5 text-xs font-medium rounded bg-blue-600 text-white hover:bg-blue-700 transition-colors disabled:opacity-50"
+          onClick={handlePresent}
+          disabled={!activePresentation || !isConnected}
+        >
+          Present
+        </button>
         <button className={btnClass} onClick={() => setShowExport(true)}>
           Export
         </button>

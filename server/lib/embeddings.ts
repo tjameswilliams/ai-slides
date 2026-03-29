@@ -47,7 +47,7 @@ async function fetchEmbeddings(texts: string[]): Promise<number[][]> {
   return sorted.map((d) => d.embedding);
 }
 
-function cosineSimilarity(a: number[], b: number[]): number {
+export function cosineSimilarity(a: number[], b: number[]): number {
   let dot = 0;
   let magA = 0;
   let magB = 0;
@@ -66,7 +66,7 @@ const CHUNK_TARGET_CHARS = 500;
  * Collect all text content from a presentation's slides and elements,
  * then split into chunks for embedding.
  */
-function chunkPresentationText(slideTexts: Array<{ slideIndex: number; text: string }>): Array<{ slideIndex: number; chunk: string }> {
+export function chunkPresentationText(slideTexts: Array<{ slideIndex: number; text: string }>): Array<{ slideIndex: number; chunk: string }> {
   const chunks: Array<{ slideIndex: number; chunk: string }> = [];
 
   for (const { slideIndex, text } of slideTexts) {

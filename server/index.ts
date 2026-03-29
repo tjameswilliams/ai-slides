@@ -12,6 +12,7 @@ import undo from "./routes/undo";
 import exportRoutes from "./routes/export";
 import settingsRoutes from "./routes/settings";
 import { mcpClientManager } from "./lib/mcp/clientManager";
+import { initPresentationSocket, getLanIp } from "./lib/presentationSocket";
 
 const app = new Hono();
 
@@ -31,6 +32,12 @@ app.route("/api", undo);
 app.route("/api", exportRoutes);
 app.route("/api", settingsRoutes);
 
+// Presentation network info endpoint
+app.get("/api/present/network-info", (c) => {
+  const lanIp = getLanIp();
+  return c.json({ lanIp, port });
+});
+
 // Init external MCP connections on startup
 mcpClientManager.initAll().catch((err) =>
   console.error("[mcp-client] Init failed:", err)
@@ -43,8 +50,9 @@ const isElectron = typeof process !== "undefined" && process.versions && !!proce
 
 if (!isBun && !isElectron) {
   const { serve } = await import("@hono/node-server");
-  const server = serve({ fetch: app.fetch, port });
-  console.log(`[server] Listening on http://localhost:${port}`);
+  const server = serve({ fetch: app.fetch, port, hostname: "0.0.0.0" });
+  initPresentationSocket(server as any);
+  console.log(`[server] Listening on http://0.0.0.0:${port}`);
   (globalThis as Record<string, unknown>).__honoServer = server;
 }
 

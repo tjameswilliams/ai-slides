@@ -90,6 +90,11 @@ interface AppState {
   loadSettings: () => Promise<void>;
   updateSettings: (settings: Settings) => Promise<void>;
   setShowSettings: (v: boolean) => void;
+
+  // Presentation mode
+  presentingSessionCode: string | null;
+  startPresenting: (sessionCode: string) => void;
+  stopPresenting: () => void;
 }
 
 export const useStore = create<AppState>((set, get) => ({
@@ -435,4 +440,9 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   setShowSettings: (v) => set({ showSettings: v }),
+
+  // ── Presentation mode ──
+  presentingSessionCode: null,
+  startPresenting: (sessionCode) => set({ presentingSessionCode: sessionCode }),
+  stopPresenting: () => set({ presentingSessionCode: null }),
 }));

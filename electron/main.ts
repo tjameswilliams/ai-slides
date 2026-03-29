@@ -1,6 +1,7 @@
-import { app, BrowserWindow, Menu, dialog, nativeImage } from "electron";
+import { app, BrowserWindow, Menu, dialog, nativeImage, screen, ipcMain } from "electron";
 import path from "path";
 import net from "net";
+import os from "os";
 
 // Set app name before any getPath calls to ensure unique userData directory
 app.setName("AI Slides");
@@ -10,7 +11,9 @@ const projectRoot = path.join(__dirname, "..", "..");
 const iconPath = path.join(projectRoot, "build", "icon.png");
 
 let mainWindow: BrowserWindow | null = null;
+let presentWindow: BrowserWindow | null = null;
 let server: any = null;
+let serverPort: number = 0;
 
 async function getAvailablePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -57,8 +60,13 @@ async function startServer(port: number) {
   });
 
   const { serve } = await import("@hono/node-server");
-  server = serve({ fetch: honoApp.fetch, port });
-  console.log(`[electron] Server listening on http://localhost:${port}`);
+  server = serve({ fetch: honoApp.fetch, port, hostname: "0.0.0.0" });
+
+  // Attach socket.io for presentation mode
+  const { initPresentationSocket } = await import("../server/lib/presentationSocket");
+  initPresentationSocket(server);
+
+  console.log(`[electron] Server listening on http://0.0.0.0:${port}`);
   return port;
 }
 
@@ -136,6 +144,61 @@ function createMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+// --- Presentation mode IPC handlers ---
+
+function getLanIp(): string | null {
+  const interfaces = os.networkInterfaces();
+  for (const name of Object.keys(interfaces)) {
+    for (const iface of interfaces[name] || []) {
+      if (iface.family === "IPv4" && !iface.internal) {
+        return iface.address;
+      }
+    }
+  }
+  return null;
+}
+
+ipcMain.handle("present:get-displays", () => {
+  return screen.getAllDisplays().map((d) => ({
+    id: d.id,
+    label: d.label,
+    bounds: d.bounds,
+    isPrimary: d.bounds.x === 0 && d.bounds.y === 0,
+  }));
+});
+
+ipcMain.handle("present:start", (_event, { sessionCode, displayId }: { sessionCode: string; displayId: number }) => {
+  const displays = screen.getAllDisplays();
+  const target = displays.find((d) => d.id === displayId) || displays[displays.length - 1];
+
+  presentWindow = new BrowserWindow({
+    x: target.bounds.x,
+    y: target.bounds.y,
+    fullscreen: true,
+    frame: false,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  presentWindow.loadURL(`http://localhost:${serverPort}/present/viewer?code=${sessionCode}`);
+  presentWindow.on("closed", () => { presentWindow = null; });
+});
+
+ipcMain.handle("present:stop", () => {
+  if (presentWindow) {
+    presentWindow.close();
+    presentWindow = null;
+  }
+});
+
+ipcMain.handle("get-lan-url", () => {
+  const lanIp = getLanIp();
+  return lanIp ? `http://${lanIp}:${serverPort}` : null;
+});
+
 app.whenReady().then(async () => {
   try {
     // Set dock icon on macOS (needed for dev mode where the packaged icon isn't used)
@@ -147,6 +210,7 @@ app.whenReady().then(async () => {
     }
 
     const port = await getAvailablePort();
+    serverPort = port;
     await startServer(port);
     createMenu();
     createWindow(port);

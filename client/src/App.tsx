@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, lazy, Suspense } from "react";
 import { useStore } from "./store";
 import ThumbnailPanel from "./components/thumbnails/ThumbnailPanel";
 import SlideCanvas from "./components/canvas/SlideCanvas";
@@ -6,6 +6,8 @@ import CanvasToolbar from "./components/canvas/CanvasToolbar";
 import PropertiesPanel from "./components/properties/PropertiesPanel";
 import ChatPane from "./components/chat/ChatPane";
 import SettingsModal from "./components/SettingsModal";
+
+const PresenterView = lazy(() => import("./components/present/PresenterView"));
 
 export default function App() {
   const loadSettings = useStore((s) => s.loadSettings);
@@ -17,6 +19,7 @@ export default function App() {
   const showSettings = useStore((s) => s.showSettings);
   const showChat = useStore((s) => s.showChat);
   const selectedElementIds = useStore((s) => s.selectedElementIds);
+  const presentingSessionCode = useStore((s) => s.presentingSessionCode);
 
   useEffect(() => {
     loadSettings();
@@ -49,6 +52,15 @@ export default function App() {
       return () => clearTimeout(timer);
     }
   }, [project, activePresentation]);
+
+  // Show presenter view when in presentation mode
+  if (presentingSessionCode) {
+    return (
+      <Suspense fallback={<div className="fixed inset-0 bg-gray-900" />}>
+        <PresenterView />
+      </Suspense>
+    );
+  }
 
   return (
     <div className="flex h-screen bg-gray-100">
